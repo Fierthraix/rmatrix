@@ -37,13 +37,8 @@ struct Opt {
     /// Screen update delay
     update: usize,
 
-    #[arg(
-        short = 'C',
-        long = "colour",
-        default_value = "green",
-        value_parser = ["green", "red", "blue", "white", "yellow", "cyan", "magenta", "black"]
-    )]
-    colour: String,
+    #[arg(short = 'C', long, value_enum, default_value = "green")]
+    colour: MatrixColor,
 
     #[arg(short = 'r', long = "rainbow")]
     /// Rainbow mode
@@ -77,18 +72,6 @@ impl Default for Config {
     fn default() -> Self {
         let opt = Opt::parse();
 
-        let colour = match opt.colour.as_ref() {
-            "green" => MatrixColor::Green,
-            "red" => MatrixColor::Red,
-            "blue" => MatrixColor::Blue,
-            "white" => MatrixColor::White,
-            "yellow" => MatrixColor::Yellow,
-            "cyan" => MatrixColor::Cyan,
-            "magenta" => MatrixColor::Magenta,
-            "black" => MatrixColor::Black,
-            _ => unreachable!(),
-        };
-
         Config {
             bold: opt.bold as isize,
             console: opt.console,
@@ -97,7 +80,7 @@ impl Default for Config {
             xwindow: opt.xwindow,
             update: opt.update,
             rainbow: opt.rainbow,
-            colour,
+            colour: opt.colour,
             pause: false,
         }
     }
