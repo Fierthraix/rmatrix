@@ -8,6 +8,10 @@ use super::MatrixColor;
     about = "Shows a scrolling 'Matrix' like screen in your terminal"
 )]
 struct Opt {
+    #[arg(short = 'a', long = "async")]
+    /// Asynchronous scroll
+    asynch: bool,
+
     #[arg(short = 'b', action = ArgAction::Count)]
     /// Bold characters on
     bold: u8,
@@ -47,7 +51,8 @@ struct Opt {
 
 /// The global state object
 pub struct Config {
-    pub bold: isize,
+    pub asynch: bool,
+    pub bold: u8,
     pub console: bool,
     pub oldstyle: bool,
     pub screensaver: bool,
@@ -64,7 +69,8 @@ impl Config {
         let opt = Opt::parse();
 
         Config {
-            bold: opt.bold as isize,
+            asynch: opt.asynch,
+            bold: opt.bold,
             console: opt.console,
             oldstyle: opt.oldstyle,
             screensaver: opt.screensaver,
@@ -87,6 +93,7 @@ impl Config {
 
         match keypress {
             'q' => return true,
+            'a' => self.asynch = !self.asynch,
             'b' => self.bold = 1,
             'B' => self.bold = 2,
             'n' => self.bold = 0,
