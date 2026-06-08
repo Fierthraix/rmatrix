@@ -28,14 +28,9 @@ struct Opt {
     /// X window mode, use if your xterm is using mtx.pcf
     xwindow: bool,
 
-    #[arg(
-        short = 'u',
-        long = "update",
-        default_value = "4",
-        value_parser = validate_update
-    )]
+    #[arg(short, long, default_value = "4", value_parser = clap::value_parser!(u8).range(1..=10))]
     /// Screen update delay
-    update: usize,
+    update: u8,
 
     #[arg(short = 'C', long, value_enum, default_value = "green")]
     colour: MatrixColor,
@@ -45,15 +40,6 @@ struct Opt {
     rainbow: bool,
 }
 
-fn validate_update(n: &str) -> Result<usize, &'static str> {
-    if let Ok(n) = n.parse::<usize>()
-        && n <= 10
-    {
-        return Ok(n);
-    }
-    Err("must be a number between 1 and 10")
-}
-
 /// The global state object
 pub struct Config {
     pub bold: isize,
@@ -61,7 +47,7 @@ pub struct Config {
     pub oldstyle: bool,
     pub screensaver: bool,
     pub xwindow: bool,
-    pub update: usize,
+    pub update: u8,
     pub colour: MatrixColor,
     pub rainbow: bool,
     pub pause: bool,
@@ -132,7 +118,7 @@ impl Config {
             }
             'p' | 'P' => self.pause = !self.pause,
             '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '0' => {
-                self.update = keypress as usize - 48 // Sneaky way to avoid parsing
+                self.update = keypress as u8 - 48 // Sneaky way to avoid parsing
             }
             _ => {}
         }
