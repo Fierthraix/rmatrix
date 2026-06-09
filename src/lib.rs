@@ -14,7 +14,7 @@ use config::Config;
 use clap::ValueEnum;
 use crossterm::cursor;
 use crossterm::event::{self, Event};
-use crossterm::style::{Color, Print, ResetColor, SetForegroundColor};
+use crossterm::style::{Attribute, Color, Print, ResetColor, SetAttribute, SetForegroundColor};
 use crossterm::terminal::{self, Clear, ClearType};
 use crossterm::{execute, queue};
 use rand::RngExt;
@@ -49,19 +49,10 @@ pub enum MatrixColor {
     Yellow,
 }
 
-impl MatrixColor {
-    fn as_crossterm(self) -> Color {
-        match self {
-            MatrixColor::Black => Color::Black,
-            MatrixColor::Green => Color::Green,
-            MatrixColor::White => Color::White,
-            MatrixColor::Red => Color::Red,
-            MatrixColor::Cyan => Color::Cyan,
-            MatrixColor::Magenta => Color::Magenta,
-            MatrixColor::Blue => Color::Blue,
-            MatrixColor::Yellow => Color::Yellow,
-        }
-    }
+pub enum FontWeight {
+    Regular,
+    SemiBold, // sometimes bold
+    Bold,
 }
 
 #[derive(Clone)]
@@ -69,11 +60,29 @@ pub struct Block {
     val: char,
     white: bool,
     color: MatrixColor,
+    bold: bool,
 }
 
 impl Block {
     fn is_space(&self) -> bool {
         self.val == ' '
+    }
+
+    pub fn term_color(&self) -> Color {
+        if self.white {
+            Color::White
+        } else {
+            match self.color {
+                MatrixColor::Black => Color::Black,
+                MatrixColor::Green => Color::DarkGreen,
+                MatrixColor::White => Color::Grey,
+                MatrixColor::Red => Color::DarkRed,
+                MatrixColor::Cyan => Color::DarkCyan,
+                MatrixColor::Magenta => Color::DarkMagenta,
+                MatrixColor::Blue => Color::DarkBlue,
+                MatrixColor::Yellow => Color::DarkYellow,
+            }
+        }
     }
 }
 
@@ -83,6 +92,7 @@ impl Default for Block {
             val: ' ',
             white: false,
             color: MatrixColor::Red,
+            bold: false,
         }
     }
 }
@@ -236,6 +246,7 @@ impl Matrix {
                         block.val = rand_char();
                         block.white = last_was_white;
                         in_stream = false;
+                        block.bold = coin_flip();
                     }
                     // Swapped to "pass on" whiteness and prepare the variable for the next iteration
                     std::mem::swap(&mut last_was_white, &mut block.white);
@@ -255,28 +266,42 @@ impl Matrix {
             });
     }
     /// Draw the matrix on the screen
-    pub fn draw(&self, terminal: &mut Terminal) -> io::Result<()> {
+    pub fn draw(&mut self, config: &Config, terminal: &mut Terminal) -> io::Result<()> {
         let stdout = &mut terminal.stdout;
+        let first_block = &self[0][0];
+        let mut last_bold = first_block.bold;
+        let mut last_colour = first_block.term_color();
+        // Clear last_color of previous frame
+        queue!(stdout, SetForegroundColor(last_colour))?;
+        // Global bold/no-bold
+        match config.bold {
+            FontWeight::Bold => queue!(stdout, SetAttribute(Attribute::Bold))?,
+            FontWeight::Regular => queue!(stdout, SetAttribute(Attribute::NormalIntensity))?,
+            _ => {}
+        }
 
         //TODO: Use an iterator or something nicer
         for j in 1..self.num_lines() {
-            // Saving the last colour allows us to change colour only when the colour changes.
-            let mut last_colour = self[0][j].color;
-            queue!(stdout, SetForegroundColor(last_colour.as_crossterm()))?;
-
             for i in 0..self.num_columns() {
                 // Pick the colour we need
-                let mcolour = if self[i][j].white {
-                    MatrixColor::White
-                } else {
-                    self[i][j].color
-                };
+                let mcolour = self[i][j].term_color();
 
                 queue!(stdout, cursor::MoveTo(2 * i as u16, j as u16 - 1))?; // Move the cursor
                 if last_colour != mcolour {
                     // Set the colour in the terminal.
-                    queue!(stdout, SetForegroundColor(mcolour.as_crossterm()))?;
+                    queue!(stdout, SetForegroundColor(mcolour))?;
                     last_colour = mcolour;
+                }
+
+                if let FontWeight::SemiBold = config.bold
+                    && last_bold != self[i][j].bold
+                {
+                    if self[i][j].bold {
+                        queue!(stdout, SetAttribute(Attribute::Bold))?;
+                    } else {
+                        queue!(stdout, SetAttribute(Attribute::NormalIntensity))?;
+                    }
+                    last_bold = self[i][j].bold;
                 }
                 // Draw the character.
                 queue!(stdout, Print(self[i][j].val))?;
