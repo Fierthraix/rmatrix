@@ -28,11 +28,16 @@ struct Opt {
     /// X window mode, use if your xterm is using mtx.pcf
     xwindow: bool,
 
-    #[arg(short, long, default_value = "4", value_parser = clap::value_parser!(u8).range(0..=9))]
+    #[arg(
+        short = 'u',
+        long = "update",
+        default_value = "4",
+        value_parser = clap::value_parser!(u8).range(0..=9)
+    )]
     /// Screen update delay
     update: u8,
 
-    #[arg(short = 'C', long, value_enum, default_value = "green")]
+    #[arg(short = 'C', long = "colour", value_enum, default_value = "green")]
     colour: MatrixColor,
 
     #[arg(short = 'r', long = "rainbow")]
