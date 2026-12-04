@@ -8,6 +8,7 @@ use std::io;
 use std::sync::Arc;
 #[cfg(unix)]
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
 use std::time::Duration;
 
 use crossterm::event::{Event, KeyCode, KeyModifiers};
@@ -76,7 +77,7 @@ impl SignalFlags {
 
 fn main() -> io::Result<()> {
     // Get command line args
-    let mut config = Config::default();
+    let mut config = Config::from_opts();
 
     // Save the terminal state and start up the terminal
     let mut terminal = Terminal::new()?;
@@ -84,14 +85,14 @@ fn main() -> io::Result<()> {
     let signals = SignalFlags::new()?;
 
     // Create the board
-    let mut matrix: Matrix = Matrix::default();
+    let mut matrix: Matrix = Matrix::new(&config);
 
     // Main event loop
     loop {
         // SIGWINCH: Make a new matrix for the new terminal size.
         if signals.should_resize() {
             terminal.resize_window()?;
-            matrix = Matrix::default();
+            matrix = Matrix::new(&config);
         }
         // Exit the program on exit signals (SIGINT, SIGTERM, SIGQUIT).
         if signals.should_exit() {
@@ -103,7 +104,7 @@ fn main() -> io::Result<()> {
             match event {
                 Event::Resize(_, _) => {
                     terminal.resize_window()?;
-                    matrix = Matrix::default();
+                    matrix = Matrix::new(&config);
                 }
                 Event::Key(key) => {
                     if config.screensaver
@@ -123,9 +124,15 @@ fn main() -> io::Result<()> {
             }
         }
 
-        // Update and redraw the board.
-        matrix.arrange(&config);
-        matrix.draw(&mut terminal, &config)?;
+        if !config.pause {
+            // Update and redraw the board.
+            matrix.arrange(&config);
+            matrix.draw(&config, &mut terminal)?;
+            thread::sleep(Duration::from_millis(config.update as u64 * 10));
+        } else {
+            // Always sleep or else we spike the CPU
+            thread::sleep(Duration::from_millis(100));
+        }
     }
 
     terminal.finish()

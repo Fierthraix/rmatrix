@@ -22,6 +22,9 @@ This version uses `crossterm` for cross-platform terminal support without needin
 | 1-9 | Speed the letters fall (1 is fastest, 9 is slowest) |
 | Shift + 1-9 | Colour of the characters |
 | r | Rainbow mode |
+| p-P | Pause or unpause the animation |
+| a | Toggle asynchronous scrolling |
+| B,b,n | Set style to bold, sometimes bold, or no bold |
 
 ## Installation
 
