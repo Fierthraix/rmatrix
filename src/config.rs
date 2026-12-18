@@ -1,6 +1,8 @@
 use clap::{ArgAction, Parser};
+use std::cmp::Ordering;
 
-use super::MatrixColor;
+use crate::FontWeight;
+use crate::MatrixColor;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -8,7 +10,15 @@ use super::MatrixColor;
     about = "Shows a scrolling 'Matrix' like screen in your terminal"
 )]
 struct Opt {
-    #[arg(short = 'b', action = ArgAction::Count)]
+    #[arg(short = 'a', long = "async")]
+    /// Asynchronous scroll
+    asynch: bool,
+
+    #[arg(
+        short = 'b',
+        action = ArgAction::Count,
+        value_parser = clap::value_parser!(u8).range(0..=2)
+    )]
     /// Bold characters on
     bold: u8,
 
@@ -32,72 +42,76 @@ struct Opt {
         short = 'u',
         long = "update",
         default_value = "4",
-        value_parser = validate_update
+        value_parser = clap::value_parser!(u8).range(0..=9)
     )]
     /// Screen update delay
-    update: usize,
+    update: u8,
 
-    #[arg(
-        short = 'C',
-        long = "colour",
-        default_value = "green",
-        value_parser = ["green", "red", "blue", "white", "yellow", "cyan", "magenta", "black"]
-    )]
-    colour: String,
+    #[arg(short = 'C', long = "colour", value_enum, default_value = "green")]
+    colour: MatrixColor,
 
     #[arg(short = 'r', long = "rainbow")]
     /// Rainbow mode
     rainbow: bool,
-}
 
-fn validate_update(n: &str) -> Result<usize, &'static str> {
-    if let Ok(n) = n.parse::<usize>()
-        && n <= 10
-    {
-        return Ok(n);
-    }
-    Err("must be a number between 1 and 10")
+    #[arg(short = 'I')]
+    /// Use this network interface for data (/proc/net/dev)
+    net_interface: Option<String>,
+
+    #[arg(short = 'H', default_value = "200")]
+    /// Threshold for reporting network traffic (loop trigger).
+    net_threshold: u8,
+
+    #[arg(short = 'R', value_enum, default_value = "blue")]
+    /// Use this color for recieved packets.
+    rx_color: MatrixColor,
+
+    #[arg(short = 'T', value_enum, default_value = "red")]
+    /// Use this color for transmitted packets.
+    tx_color: MatrixColor,
 }
 
 /// The global state object
 pub struct Config {
-    pub bold: isize,
+    pub asynch: bool,
+    pub bold: FontWeight,
     pub console: bool,
     pub oldstyle: bool,
     pub screensaver: bool,
     pub xwindow: bool,
-    pub update: usize,
+    pub update: u8,
     pub colour: MatrixColor,
     pub rainbow: bool,
+    pub net_interface: Option<String>,
+    pub net_threshold: u8,
+    pub rx_color: MatrixColor,
+    pub tx_color: MatrixColor,
     pub pause: bool,
 }
 
-impl Default for Config {
+impl Config {
     /// Get the new config object based on command line arguments
-    fn default() -> Self {
+    pub fn from_opts() -> Self {
         let opt = Opt::parse();
-
-        let colour = match opt.colour.as_ref() {
-            "green" => MatrixColor::Green,
-            "red" => MatrixColor::Red,
-            "blue" => MatrixColor::Blue,
-            "white" => MatrixColor::White,
-            "yellow" => MatrixColor::Yellow,
-            "cyan" => MatrixColor::Cyan,
-            "magenta" => MatrixColor::Magenta,
-            "black" => MatrixColor::Black,
-            _ => unreachable!(),
+        let bold = match opt.bold.cmp(&1u8) {
+            Ordering::Less => FontWeight::Regular,
+            Ordering::Equal => FontWeight::SemiBold,
+            Ordering::Greater => FontWeight::Bold,
         };
-
         Config {
-            bold: opt.bold as isize,
+            asynch: opt.asynch,
+            bold,
             console: opt.console,
             oldstyle: opt.oldstyle,
             screensaver: opt.screensaver,
             xwindow: opt.xwindow,
             update: opt.update,
             rainbow: opt.rainbow,
-            colour,
+            colour: opt.colour,
+            net_interface: opt.net_interface,
+            net_threshold: opt.net_threshold,
+            tx_color: opt.tx_color,
+            rx_color: opt.rx_color,
             pause: false,
         }
     }
@@ -113,9 +127,10 @@ impl Config {
 
         match keypress {
             'q' => return true,
-            'b' => self.bold = 1,
-            'B' => self.bold = 2,
-            'n' => self.bold = 0,
+            'a' => self.asynch = !self.asynch,
+            'b' => self.bold = FontWeight::SemiBold,
+            'B' => self.bold = FontWeight::Bold,
+            'n' => self.bold = FontWeight::Regular,
             '!' => {
                 self.colour = MatrixColor::Red;
                 self.rainbow = false;
@@ -149,7 +164,7 @@ impl Config {
             }
             'p' | 'P' => self.pause = !self.pause,
             '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '0' => {
-                self.update = keypress as usize - 48 // Sneaky way to avoid parsing
+                self.update = keypress as u8 - 48 // Sneaky way to avoid parsing
             }
             _ => {}
         }
